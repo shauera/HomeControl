@@ -10,12 +10,7 @@ const functions = require('firebase-functions');
 
 // The Firebase Admin SDK to access Firestore.
 const admin = require('firebase-admin');
-var serviceAccount = require("./firebase-admin-SDK-private-key.json");
-
-admin.initializeApp({
-  credential: admin.credential.cert(serviceAccount),
-  databaseURL: "https://homecontrol-dde07-default-rtdb.asia-southeast1.firebasedatabase.app"
-});
+admin.initializeApp();
 
 // The PubSub SDK to access pub/sub
 const {PubSub} = require('@google-cloud/pubsub');
@@ -38,7 +33,7 @@ const app = smarthome({
   jwt: jwt,
   debug: true,
 })
-const firebaseRef = admin.database().ref('/');
+const realTimeDbRoot = admin.database().ref('/');
 
 // Take the text parameter passed to this HTTP endpoint and insert it into 
 // Firestore under the path /messages/:documentId/original
@@ -179,7 +174,7 @@ exports.faketoken = functions.https.onRequest((request, response) => {
       .json(obj);
 });
 
-let devicelist = require('./devices.json')
+let devicelist = require('./devices.json');
 const deviceitems = JSON.parse(JSON.stringify(devicelist));
 
 
@@ -189,7 +184,7 @@ app.onSync((body) => {
   functions.logger.log('onSync');
   for (let devicecounter = 0; devicecounter < deviceitems.length; devicecounter++) {
     if (deviceitems[devicecounter].traits.includes('action.devices.traits.OnOff')) {
-      firebaseRef.child(deviceitems[devicecounter].id).child('OnOff').set({on: false});
+      realTimeDbRoot.child(deviceitems[devicecounter].id).child('OnOff').set({on: false});
     }
   }
   return {
@@ -202,7 +197,7 @@ app.onSync((body) => {
 });
 
 const queryFirebase = async (deviceId) => {
-  const snapshot = await firebaseRef.child(deviceId).once('value');
+  const snapshot = await realTimeDbRoot.child(deviceId).once('value');
   const snapshotVal = snapshot.val();
 
   var asyncvalue = {};
@@ -321,39 +316,44 @@ const updateDevice = async (execution, deviceId) => {
   switch (command) {
     case 'action.devices.commands.OnOff':
       state = {on: params.on};
-      ref = firebaseRef.child(deviceId).child('OnOff');
+      ref = realTimeDbRoot.child(deviceId).child('OnOff');
       break;
     case 'action.devices.commands.BrightnessAbsolute':
       state = {brightness: params.brightness};
-      ref = firebaseRef.child(deviceId).child('Brightness');
+      ref = realTimeDbRoot.child(deviceId).child('Brightness');
       break;
     case 'action.devices.commands.ColorAbsolute':
       state = {color: params.color};
-      ref = firebaseRef.child(deviceId).child('ColorSetting');
+      ref = realTimeDbRoot.child(deviceId).child('ColorSetting');
       break;
     case 'action.devices.commands.SetFanSpeed':
       state = {currentFanSpeedSetting: params.fanSpeed};
-      ref = firebaseRef.child(deviceId).child('FanSpeed');
+      ref = realTimeDbRoot.child(deviceId).child('FanSpeed');
       break;
     case 'action.devices.commands.SetModes':
       state = {currentModeSettings: params.updateModeSettings};
-      ref = firebaseRef.child(deviceId).child('Modes');
+      ref = realTimeDbRoot.child(deviceId).child('Modes');
       break;
     case 'action.devices.commands.ThermostatTemperatureSetpoint':
       state = {thermostatTemperatureSetpoint: params.thermostatTemperatureSetpoint};
-      ref = firebaseRef.child(deviceId).child('TemperatureSetting');
+      ref = realTimeDbRoot.child(deviceId).child('TemperatureSetting');
       break;
     case 'action.devices.commands.ThermostatSetMode':
       state = {thermostatMode: params.thermostatMode};
-      ref = firebaseRef.child(deviceId).child('TemperatureSetting');
+      ref = realTimeDbRoot.child(deviceId).child('TemperatureSetting');
       break;
     case 'action.devices.commands.ThermostatTemperatureSetRange':
       state = {thermostatTemperatureSetpointLow: params.thermostatTemperatureSetpointLow,thermostatTemperatureSetpointHigh: params.thermostatTemperatureSetpointHigh};
-      ref = firebaseRef.child(deviceId).child('TemperatureSetting');
+      ref = realTimeDbRoot.child(deviceId).child('TemperatureSetting');
   }
   return ref.update(state)
       .then(() => state);
 };
+
+const getIrCode = (deviceId) => {
+  const snapshot = realTimeDbRoot.child('ir_codes').child(deviceId).child('code').once('value');
+  return snapshot;
+}  
 
 app.onExecute(async (body) => {
   const {requestId} = body;
@@ -369,9 +369,46 @@ app.onExecute(async (body) => {
   // References an existing topic
   const topic = pubsub.topic('ControlCommands');
   
+  // Get all ir_codes from realtime database
+  const ir_codes = [];
+  const getIrCodePromises = [];
+  const intent = body.inputs[0];
+  functions.logger.info('intent is:', intent);
+  for (const command of intent.payload.commands) {
+    for (const device of command.devices) {
+      for (const execution of command.execution) {
+        let device_id
+        switch(device.id) {
+          case '20':
+            if (execution.params.on == true)
+              device_id = "acMainOn";
+            else
+              device_id = "acMainOff";
+            break;
+          case '21':
+            if (execution.params.on == true)
+              device_id = "acBedroomOn";
+            else
+              device_id = "acBedroomOff";
+            break;
+          default:
+            device_id = device.id;
+        }
+          
+          getIrCodePromises.push(
+            getIrCode(device_id)
+              .then(snapshot => ir_codes.push(snapshot.val()))
+              .catch(() => functions.logger.error('EXECUTE - failed to read code for device is', device_id)))
+        }
+    }
+  }
+  await Promise.all(getIrCodePromises);
+
   const data = {
     message: JSON.stringify(body),
+    ir_codes: JSON.stringify(ir_codes),
   };
+
 
   // Publish message
   try {
@@ -379,27 +416,80 @@ app.onExecute(async (body) => {
     await topic.publishMessage({json: data});
     functions.logger.info('EXECUTE-PUBLISH')
   } catch (err) {
-    functions.logger.error('EXECUTE-PUBLISH', err)    
+    functions.logger.error('EXECUTE-PUBLISH', err)
   }
   //--------------------------
 
+  const lightIds = ['3', '4', '5', '6', '7', '8', '9', '10', '11'];
+  const executionOn = {params: {on: true}, command: 'action.devices.commands.OnOff'}
+  const executionOff = {params: {on: false}, command: 'action.devices.commands.OnOff'}
   const executePromises = [];
-  const intent = body.inputs[0];
   for (const command of intent.payload.commands) {
     for (const device of command.devices) {
       for (const execution of command.execution) {
-        executePromises.push(
-            updateDevice(execution, device.id)
+        switch(device.id) {
+          case '1':
+            // show "Bright mode" button as off            
+            for (const lightId of ['1', '2']) {
+              executePromises.push(
+                updateDevice(executionOff, lightId)
+                  .then((data) => {
+                    result.ids.push(device.id);
+                    Object.assign(result.states, data);
+                  })
+                  .catch(() => functions.logger.error('EXECUTE', lightId))
+              )
+            }
+            // report the state and show all lights in the house as on
+            for (const lightId of lightIds) {
+              executePromises.push(
+                updateDevice(executionOn, lightId)
+                  .then((data) => {
+                    result.ids.push(lightId);
+                    Object.assign(result.states, data);
+                  })
+                  .catch(() => functions.logger.error('EXECUTE', lightId))
+              )
+            }
+            break;
+          case '2':
+            // show "Dark mode" button as off
+            executePromises.push(
+              updateDevice(executionOff, device.id)
                 .then((data) => {
                   result.ids.push(device.id);
                   Object.assign(result.states, data);
                 })
                 .catch(() => functions.logger.error('EXECUTE', device.id)));
+            // report the state and show all lights in the house as off
+            lightIds.push('1')
+            for (const lightId of lightIds) {
+              executePromises.push(
+                updateDevice(executionOff, lightId)
+                  .then((data) => {
+                    result.ids.push(lightId);
+                    Object.assign(result.states, data);
+                  })
+                  .catch(() => functions.logger.error('EXECUTE', lightId))
+              )
+            }
+            break;
+          default:
+            executePromises.push(
+              updateDevice(execution, device.id)
+                .then((data) => {
+                  result.ids.push(device.id);
+                  Object.assign(result.states, data);
+                })
+                .catch(() => functions.logger.error('EXECUTE', device.id))
+            );
+        }
       }
     }
   }
 
   await Promise.all(executePromises);
+  functions.logger.info('result is:', result);
   return {
     requestId: requestId,
     payload: {
@@ -441,11 +531,16 @@ exports.requestsync = functions.https.onRequest(async (request, response) => {
 /**
  * Send a REPORT STATE call to the homegraph when data for any device id
  * has been changed. This should be called by a cilent that wants to report back the state
- * of a device that my have changed not throug the Google assistant e.g. a light was turned on
+ * of a device that may have changed not through the Google assistant e.g. a light was turned on
  * using a manual switch.
  */
  exports.reportstate = functions.database.ref('{deviceId}').onWrite(async (change, context) => {
   functions.logger.info('Firebase write event triggered this cloud function');
+  if (context.params.deviceId === 'ir_codes') {
+    functions.logger.info('Called on ir_codes - ignoring call');
+    return;
+  }
+
   if (!app.jwt) {
     functions.logger.warn('Service account key is not configured');
     functions.logger.warn('Report state is unavailable');
@@ -508,7 +603,37 @@ exports.requestsync = functions.https.onRequest(async (request, response) => {
     },
   };
   
+  functions.logger.info('Posting to homegraph', postData);
   const data = await app.reportState(postData);
-  functions.logger.log('Report state came back');
-  functions.logger.info(data);
+  functions.logger.info('Report state came back', data);
+});
+
+//------------------------------ Firestore Functions -----------------------------------
+/**
+ * Stores all IR codes
+ */
+exports.uploadCodes = functions.https.onRequest(async (request, response) => {
+  response.set('Access-Control-Allow-Origin', '*');
+  if (request.method !== "POST") {
+    return response.status(403).json({
+      message: "Not allowed"
+    })
+  }
+
+  try{
+    const ir_codes = request.body.ir_codes;
+
+    const executePromises = [];
+    for (const ir_code of ir_codes) {
+      executePromises.push(
+        ref = realTimeDbRoot.child('ir_codes').child(ir_code.id).child('code'));
+        ref.set(ir_code.code);
+    }
+    await Promise.all(executePromises);
+    functions.logger.log('Request upload completed');
+    response.status(200).json({message: `OK`});
+  } catch (err) {
+    functions.logger.error(err);
+    response.status(500).json({message: `${err}`});
+  }
 });

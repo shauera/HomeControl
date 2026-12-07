@@ -7,11 +7,34 @@
     ],
     "name": {
       "defaultNames": [
-        "All lights"
+        "Bright mode"
       ],
-      "name": "All lights",
+      "name": "Bright mode",
       "nicknames": [
-        "All lights"
+        "Bright mode",
+        "Cleaning mode"
+      ]
+    },
+    "willReportState": false,
+    "attributes": {
+      "commandOnlyOnOff": false
+    }
+  },
+  {
+    "id": "2",
+    "type": "action.devices.types.LIGHT",
+    "traits": [
+      "action.devices.traits.OnOff"
+    ],
+    "name": {
+      "defaultNames": [
+        "Dark mode"
+      ],
+      "name": "Dark mode",
+      "nicknames": [
+        "Dark mode",
+        "Night mode",
+        "Sleep mode"
       ]
     },
     "willReportState": false,

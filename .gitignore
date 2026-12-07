@@ -1,6 +1,7 @@
 # Logs
 logs
 *.log
+*-debug.log
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -129,6 +130,15 @@ dist
 .yarn/install-state.gz
 .pnp.*
 
-# keys
-functions/firebase-admin-SDK-private-key.json
+# Service account keys. functions/index.js loads ./smart-home-key.json at
+# runtime; that file and other key / service-account JSON files stay out of git.
+*-key.json
+*[sS]ervice-[aA]ccount*.json
+*[sS]ervice[aA]ccount*.json
+*[sS]ervice_[aA]ccount*.json
+*[fF]irebase-[aA]dminsdk*.json
 functions/smart-home-key.json
+functions/firebase-admin-SDK-private-key.json
+
+# Local Firebase runtime config (may contain secrets)
+.runtimeconfig.json
