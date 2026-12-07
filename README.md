@@ -44,6 +44,32 @@ Deploying one function leaves the others in place. A full `firebase deploy --onl
 
 To roll back, check out the previous commit and redeploy.
 
+## Backing up and restoring IR codes
+
+`database/ir_codes.rtdb.json` is an export of `/ir_codes` from Realtime Database instance `homecontrol-dde07-default-rtdb`, taken 2026-12-07.
+
+On EXECUTE, `smarthome` reads `/ir_codes/<deviceId>/code`. The value is a comma-separated string of IR timings. For the lights, `<deviceId>` is the Google Home device id from `functions/devices.json`:
+
+- `1` is all lights on (Bright mode). Device `1` sends this code.
+- `2` is all lights off (Dark mode). Device `2` sends this code.
+- `3` through `11` are the individual lights, and each device id is used as the key.
+
+Device `20` (Main AC) reads `acMainOn` when `params.on` is true and `acMainOff` otherwise. Device `21` (Bedroom AC) reads `acBedroomOn` or `acBedroomOff` the same way.
+
+Backup:
+
+```
+firebase database:get /ir_codes --project homecontrol-dde07 > database/ir_codes.rtdb.json
+```
+
+Restore overwrites `/ir_codes` and asks for confirmation:
+
+```
+firebase database:set /ir_codes database/ir_codes.rtdb.json --project homecontrol-dde07
+```
+
+The Pi's `AllCodesCombined.ircodes` in [shauera/RaspberryIR](https://github.com/shauera/RaspberryIR) holds the same timings as an offline copy. That file uses `allOn` and `allOff` instead of keys `1` and `2`.
+
 ## History / original setup notes
 
 ### Pub/Sub
