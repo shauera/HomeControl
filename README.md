@@ -10,6 +10,23 @@ This commit is a snapshot of the Cloud Functions deployed to Firebase project `h
 
 `functions/index.js` loads `./smart-home-key.json` at runtime. That service account key is intentionally not in git.
 
+## Deploy and rollback
+
+These functions stay 1st gen in `us-central1` (`nodejs22`). Deploy one function at a time:
+
+```
+firebase deploy --only functions:smarthome
+firebase deploy --only functions:login
+firebase deploy --only functions:fakeauth
+firebase deploy --only functions:faketoken
+firebase deploy --only functions:requestsync
+firebase deploy --only functions:reportstate
+```
+
+To roll back, check out the previous commit and redeploy.
+
+Deploying one function leaves the others in place. A full `firebase deploy --only functions` also deletes Cloud Functions that this source no longer exports.
+
 --- Project setup - firebase
 In firebase console UI
 - Create project "HomeControl"

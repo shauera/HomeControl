@@ -10,14 +10,14 @@
     "logs": "firebase functions:log"
   },
   "engines": {
-    "node": "16"
+    "node": "22"
   },
   "main": "index.js",
   "dependencies": {
-    "@google-cloud/pubsub": "^3.2.1",
+    "@google-cloud/pubsub": "^6.4.1",
     "actions-on-google": "^3.0.0",
-    "firebase-admin": "^11.2.1",
-    "firebase-functions": "^4.1.1"
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0"
   },
   "devDependencies": {
     "eslint": "^8.9.0",
