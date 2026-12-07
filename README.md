@@ -1,5 +1,15 @@
 # HomeControl
 
+## Deployed functions snapshot
+
+This commit is a snapshot of the Cloud Functions deployed to Firebase project `homecontrol-dde07` (last real deploy around January 2023). The code is identical to the deployed source except for normalized LF line endings.
+
+- Runtime: `nodejs16`
+- Region: `us-central1`
+- Functions: `smarthome`, `uploadCodes`, `publishHomeControlCommandEvent`, `reportstate`, `requestsync`, `login`, `fakeauth`, `faketoken`, `addMessage`, `makeUppercase`
+
+`functions/index.js` loads `./smart-home-key.json` at runtime. That service account key is intentionally not in git.
+
 --- Project setup - firebase
 In firebase console UI
 - Create project "HomeControl"
